@@ -156,5 +156,4 @@ Kamera görüntüsünü griye çevirip seçilen yöntemi uygular; solda görünt
 - `cv2.putText` Türkçe karakter basamadığı için ekrandaki yazılar Türkçe karaktersiz.
 - Mac'te kamera izni: Sistem Ayarları → Gizlilik ve Güvenlik → Kamera → Terminal / VS Code.
 
-## Bu eğitimden çıkan proje
-[VerdureVision](https://github.com/mfd-cs/verdure-vision): IP kamera görüntüsü ve çevre sensörlerini birleştiren bahçe izleme sistemi.
+
