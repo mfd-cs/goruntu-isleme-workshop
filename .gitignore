@@ -2,3 +2,5 @@
 .DS_Store
 video/
 ciktilar/
+
+*.pt
