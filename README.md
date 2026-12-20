@@ -14,6 +14,13 @@ source .venv/bin/activate        # Windows: .venv\Scripts\activate
 uv pip install -r requirements.txt
 ```
 
+`ders17`, `ders21` ve `ders22` için ek paketler (isteğe bağlı, ultralytics PyTorch ile birlikte büyük bir kurulum):
+
+```bash
+uv pip install customtkinter pillow   # ders17
+uv pip install ultralytics lap        # ders21, ders22
+```
+
 Kodlar **kök dizinden** çalıştırılır:
 
 ```bash
@@ -37,8 +44,20 @@ goruntu-isleme-workshop/
 ├── ders10.py           # canlı gürültü temizleme
 ├── ders11.py           # kenar bulma: bulanıklaştırma, Sobel, Canny eşikleri
 ├── ders12.py           # eşikleme: sabit, Otsu, adaptif
+├── ders13.py           # morfoloji: aşınma, genişleme, açma, kapama
+├── ders14.py           # HSV renk maskesi + morfoloji (canlı)
+├── ders15.py           # kontur, bounding box, centroid
+├── ders16.py           # nesne takibi + çizgi sayacı
+├── ders17.py           # customtkinter arayüz iskeleti
+├── ders18.py           # KVKK maskeleme: yüz ve plaka
+├── ders19.py           # su üstü hedef tespiti: renk + hareket
+├── ders20.py           # otonom karar destek: komut, mesafe, hız, yasak bölge
+├── ders21.py           # YOLOv8 ile nesne tespiti
+├── ders22.py           # YOLOv8 + ByteTrack ile şerit bazlı araç sayımı
+├── modeller/           # Haar yüz modeli (YOLO .pt dosyaları repoya eklenmiyor)
 ├── resim/              # örnek görseller
 ├── video/              # örnek videolar (repoya eklenmiyor)
+├── ciktilar/           # kayıtlar ve JSON raporları (repoya eklenmiyor)
 └── requirements.txt
 ```
 
@@ -147,13 +166,102 @@ Kamera görüntüsünü griye çevirip seçilen yöntemi uygular; solda görünt
 | `m` | adaptif yöntem: Gaussian ↔ Mean |
 | `q` | çık |
 
+
+## ders13.py — Morfolojik işlemler
+- Bilerek bozuk bir maske üretir (dışarıda lekeler, içinde delikler, ortada çatlak) ve her işlemden sonra parça / delik sayısını yazar. İdeal sonuç: 1 parça, 0 delik.
+- **Aşınma** beyazı küçültür, **genişleme** büyütür. **Açma** (aşınma + genişleme) dıştaki lekeleri siler, **kapama** (genişleme + aşınma) içteki delikleri doldurur.
+- Reçete: önce açma, sonra kapama. Test maskesinde 61 parça / 5 delik → 1 parça / 0 delik.
+
+## ders14.py — HSV renk maskesi
+- Kaydırıcılarla H, S, V aralığını ayarlayıp bir rengi canlı olarak ayırır.
+- **Kırmızı tuzağı:** kırmızı H ekseninde 0 ile 179'un iki ucunda. H alt > H üst ise iki aralık birleştiriliyor.
+- `p` ile ekranın ortasındaki cismin rengini öğrenir; H ortalaması dairesel alınır (178 ile 2'nin ortalaması 0 olmalı, 90 değil).
+
+| Tuş | İşlev |
+|---|---|
+| `p` | ortadaki rengi öğren |
+| `m` | morfoloji aç / kapa |
+| `q` | çık |
+
+## ders15.py — Kontur, bounding box, centroid
+- Eşikleme + morfoloji sonrası `cv2.findContours` ile nesneleri bulur, her birine kutu ve merkez çizer.
+- **Merkez (centroid):** momentlerden, `cx = m10 / m00`, `cy = m01 / m00`.
+- **Alan filtresi:** eşik, en büyük gürültüden büyük, en küçük nesneden küçük seçilmeli.
+- Kapatmak için herhangi bir tuş.
+
+## ders16.py — Nesne takibi ve çizgi sayacı
+- **Merkez tabanlı izleyici:** her karedeki merkezleri bir önceki karedekilere en yakın olacak şekilde eşleştirip ID'yi sabit tutar. Nesne birkaç kare kaybolursa ID hemen silinmez (`sabir`).
+- Sarı çizgiyi geçen nesneleri aşağı / yukarı diye sayar. Sahne sentetik; bir araç bilerek kısa süre kayboluyor.
+- Çıkmak için `q`.
+
+## ders17.py — Arayüz iskeleti (customtkinter)
+- Video / kamera açma, oynat / duraklat, fare ile şerit (ROI) çizme, parlaklık / kontrast, ekran görüntüsü ve video kaydı.
+- Görüntü işleme kısmı `kare_isle()` içinde; kendi algoritmanı buraya bağlıyorsun.
+- Mac'te sağ tık `Button-2` olarak geliyor, ayrıca bağlandı.
+
+## ders18.py — KVKK maskeleme
+- **Yüz:** Haar cascade (`modeller/` ya da OpenCV'nin kendi klasörü). **Plaka adayı:** Canny + yatay kapama + en / boy oranı 2–6 olan dikdörtgenler.
+- Yöntemler: bulanıklaştırma, mozaik, düz kapatma. Küçük bloklu mozaik geri çözülebilir; en güvenlisi düz kapatma.
+- Haar yandan yüzleri, plaka sezgisi eğik / uzak plakaları kaçırabilir. Paylaşmadan önce sonuç gözle kontrol edilmeli.
+- Menü: `1` canlı kamera, `2` resim seç, `3` yöntem karşılaştırması.
+
+| Tuş | İşlev |
+|---|---|
+| `y` | yöntem değiştir |
+| `i` | kutuları göster / gizle |
+| `s` | `ciktilar/` klasörüne kaydet |
+| `q` | çık |
+
+## ders19.py — Su üstü hedef tespiti
+- **Renk:** su rengini alt bölgeden öğrenir (HSV, ortalama ± 2.2 std); su olmayan her şey hedef adayı. Güneş parlaması ve ufuk üstü maskeden silinir.
+- **Hareket:** arka plan çıkarma (MOG2).
+- **Kesişim:** hem renkle bulunan hem hareket eden parçalar; tek başına ikisinden de daha az yanlış alarm.
+- Kaynak yoksa sentetik deniz sahnesi.
+
+| Tuş | İşlev |
+|---|---|
+| `1` / `2` / `3` | renk / hareket / kesişim maskesi |
+| `o` | su rengini yeniden öğren |
+| `u` / `j` | ufuk çizgisini yukarı / aşağı |
+| `q` | çık |
+
+## ders20.py — Otonom karar destek
+- En büyük hedefi birincil hedef seçer; hedef ekran ortasından sapınca `SOLA DON` / `SAGA DON` / `ILERI` komutu verir.
+- **Mesafe:** iğne deliği kamera modeli, `mesafe = odak_px × gerçek_boy / piksel_genişlik`. **Hız:** piksel kayması × metre/piksel / süre.
+- Yasak bölgeye giren hedef için alarm, ekranda HUD, telemetri `ciktilar/telemetri.json`.
+- Hedef boyu ve FPS varsayım; sadece eğitim / demo amaçlı. Çıkmak için `q`.
+
+## ders21.py — YOLOv8 ile nesne tespiti
+- İlk çalıştırmada `yolov8s.pt` otomatik indirilir.
+- Menü: `1` kamera, `2` resim (güven eşiği deneyi + `n` / `s` model hız karşılaştırması), `3` video.
+- Mac'te CUDA yok; Apple Silicon'da `device="mps"` ile hızlanabilir.
+
+| Tuş | İşlev |
+|---|---|
+| `+` / `-` | güven eşiği |
+| `t` | sadece trafik sınıfları / tüm sınıflar |
+| `q` | çık |
+
+## ders22.py — YOLOv8 + ByteTrack ile şerit analizi
+- `model.track(persist=True)` her araca kalıcı ID verir; merkez hangi şerit poligonundaysa o şeride sayılır.
+- Şerit başına anlık araç sayısı, toplam benzersiz araç ve yoğunluk; rapor `ciktilar/trafik_analizi.json`.
+- Kare atlama FPS'i artırır ama takip kararlılığını düşürür. Oklüzyonda ID değişirse aynı araç iki kez sayılabilir.
+- Kaynak: `video/trafik.mp4`, yoksa kamera.
+
+| Tuş | İşlev |
+|---|---|
+| `a` / `z` | kare atlama artır / azalt |
+| `+` / `-` | güven eşiği |
+| `q` | çık |
+
 ---
 
 ## Notlar
 - Kamera açılmazsa kodlar `video/ornek.mp4` dosyasını dener.
 - `resim/ornek.jpg` yoksa `ders07`, `ders09` ve `ders11` sentetik test görüntüsüyle çalışır.
 - `ders07.py` ve `ders08.py`, `ders06.py`'yi import eder; üçü aynı klasörde olmalı.
+- `ders16`, `ders19` ve `ders20` kaynak bulamazsa sentetik sahneyle çalışır.
+- YOLO `.pt` dosyaları ve `ciktilar/` repoya eklenmiyor (`.gitignore`). Gerçek yüz / plaka içeren çıktılar paylaşılmamalı.
+- Ultralytics (YOLOv8) AGPL-3.0 lisanslıdır.
 - `cv2.putText` Türkçe karakter basamadığı için ekrandaki yazılar Türkçe karaktersiz.
 - Mac'te kamera izni: Sistem Ayarları → Gizlilik ve Güvenlik → Kamera → Terminal / VS Code.
-
-
